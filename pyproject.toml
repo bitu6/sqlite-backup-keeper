@@ -1,0 +1,9 @@
+[project]
+name = "sqlite-backup-keeper"
+version = "0.1.0"
+description = "Copy live SQLite databases with integrity checks and retention."
+authors = [{ name = "D. Castillo" }]
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+license = { text = "MIT" }
