@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
+import json
 import sqlite3
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -121,3 +124,52 @@ def backup_database(
         'integrity': integrity,
         'removed': [path.name for path in removed],
     }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    '''Create the command line parser.'''
+    parser = argparse.ArgumentParser(
+        prog='sqlitebackup',
+        description='Copy a live SQLite database and keep the newest snapshots.',
+    )
+    parser.add_argument('database', type=Path, help='source SQLite database')
+    parser.add_argument(
+        '--out',
+        type=Path,
+        default=Path('backups'),
+        help='directory for snapshot files',
+    )
+    parser.add_argument(
+        '--keep',
+        type=int,
+        default=5,
+        help='number of snapshots to retain',
+    )
+    parser.add_argument(
+        '--json',
+        action='store_true',
+        help='print the backup summary as JSON',
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    '''Run the CLI and return a process exit code.'''
+    args = build_parser().parse_args(argv)
+    if args.keep < 1:
+        print('sqlitebackup: --keep must be at least 1', file=sys.stderr)
+        return 2
+    try:
+        summary = backup_database(args.database, args.out, args.keep)
+    except (BackupError, OSError, sqlite3.Error) as exc:
+        print(f'sqlitebackup: {exc}', file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        print(f"backup written to {summary['snapshot']}")
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
