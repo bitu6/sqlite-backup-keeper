@@ -1,10 +1,19 @@
+import io
+import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from src.sqlitebackup import BackupError, backup_database, prune_snapshots, verify_database
+from src.sqlitebackup import (
+    BackupError,
+    backup_database,
+    main,
+    prune_snapshots,
+    verify_database,
+)
 
 
 def make_database(path: Path) -> None:
@@ -64,3 +73,24 @@ class BackupTests(unittest.TestCase):
             root = Path(tmp)
             with self.assertRaises(BackupError):
                 backup_database(root / 'missing.db', root / 'backups', keep=2)
+
+    def test_cli_prints_json_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'app.db'
+            make_database(source)
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = main([str(source), '--out', str(root / 'backups'), '--keep', '2', '--json'])
+            self.assertEqual(code, 0)
+            payload = json.loads(buffer.getvalue())
+            self.assertEqual(payload['integrity'], 'ok')
+            self.assertTrue(Path(payload['snapshot']).exists())
+
+    def test_cli_rejects_zero_keep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'app.db'
+            make_database(source)
+            code = main([str(source), '--out', str(root / 'backups'), '--keep', '0'])
+            self.assertEqual(code, 2)
